@@ -98,6 +98,17 @@ func parseAgentConfig(cfg config.Config) (connectCAs *x509.CertPool, heartbeatIn
 	return connectCAs, heartbeatInterval, heartbeatTolerance, nil
 }
 
+// clientVersion is the build identifier reported via WithClientInfo —
+// version.Version when injected at build time (see internal/version),
+// otherwise "dev" so an unversioned local build is still distinguishable
+// in the dashboard rather than reporting an empty version.
+func clientVersion() string {
+	if version.Version != "" {
+		return version.Version
+	}
+	return "dev"
+}
+
 // buildAgentOptions assembles the AgentOptions shared between Manager's
 // own persistent connection loop (connectAndServe) and TestConnect's
 // one-shot validation probe — eventHandler/rpcHandler are nil for
@@ -107,6 +118,7 @@ func buildAgentOptions(cfg config.Config, authToken string, connectCAs *x509.Cer
 	agentOpts := []ngrok.AgentOption{
 		ngrok.WithAuthtoken(authToken),
 		ngrok.WithLogger(log), // surfaces the SDK's own internal connection/protocol logs into the same sink as this app's own logs
+		ngrok.WithClientInfo("fleet-connector", clientVersion()), // lets the dashboard show which Fleet Connector build runs where, not just the SDK version
 	}
 	if eventHandler != nil {
 		agentOpts = append(agentOpts, ngrok.WithEventHandler(eventHandler))
