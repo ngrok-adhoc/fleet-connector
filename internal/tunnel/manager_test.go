@@ -57,12 +57,16 @@ type fakeAgent struct {
 	connectCalls    int
 	disconnectCalls int
 	forwardCalls    int
+	duringConnect   func() // runs inside Connect, like the SDK's own retries
 }
 
 func (a *fakeAgent) Connect(context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.connectCalls++
+	if a.duringConnect != nil {
+		a.duringConnect()
+	}
 	return a.connectErr
 }
 
@@ -274,6 +278,62 @@ func TestManagerRPCRestartTriggersReconnect(t *testing.T) {
 		t.Fatalf("expected a second connect attempt after RestartAgentMethod, got %d", calls)
 	}
 	waitForState(t, m, StateConnected, 2*time.Second)
+
+	if err := m.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+}
+
+func TestManagerIgnoresDisconnectsEmittedDuringConnect(t *testing.T) {
+	// The SDK's Connect emits EventAgentDisconnected for each failed dial
+	// it retries before succeeding. Those must not tear down the session
+	// Connect returns; a disconnect after that still must.
+	var (
+		mu      sync.Mutex
+		handler ngrok.EventHandler
+	)
+	emit := func(err error) {
+		mu.Lock()
+		h := handler
+		mu.Unlock()
+		h(&ngrok.EventAgentDisconnected{Error: err})
+	}
+	agent := &fakeAgent{duringConnect: func() { emit(errors.New("dial failed during outage")) }}
+	ff := &fakeFactory{agents: []*fakeAgent{agent, {}}}
+	cfg := testConfig(t, config.Endpoint{Upstream: config.Upstream{URL: "localhost:8080"}})
+	m, err := NewManager(cfg, credentials.StaticProvider{}, ff.factory, nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	m.eventHandlerHook = func(h ngrok.EventHandler) {
+		mu.Lock()
+		handler = h
+		mu.Unlock()
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := m.Start(ctx); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	waitForState(t, m, StateConnected, 2*time.Second)
+
+	time.Sleep(200 * time.Millisecond)
+	if calls := ff.callCount(); calls != 1 {
+		t.Fatalf("a disconnect emitted during Connect caused a reconnect: %d connect attempts, want 1", calls)
+	}
+	if s := m.StatusSnapshot(); s.State != StateConnected {
+		t.Fatalf("state after a disconnect emitted during Connect = %v, want connected", s.State)
+	}
+
+	emit(errors.New("session dropped"))
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && ff.callCount() < 2 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if calls := ff.callCount(); calls < 2 {
+		t.Fatalf("a disconnect after Connect returned didn't trigger a reconnect: %d connect attempts", calls)
+	}
 
 	if err := m.Stop(context.Background()); err != nil {
 		t.Fatalf("Stop: %v", err)

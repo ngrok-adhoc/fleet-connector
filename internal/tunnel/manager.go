@@ -21,7 +21,11 @@ type Manager struct {
 	cfg     config.Config
 	creds   credentials.Provider
 	factory AgentFactory
-	log     *slog.Logger
+	// eventHandlerHook, if set, receives each connection's SDK event
+	// handler. Test-only: the agent options are opaque, so this is how a
+	// fake agent gets the handler to emit events into.
+	eventHandlerHook func(ngrok.EventHandler)
+	log              *slog.Logger
 
 	connectCAs         *x509.CertPool  // parsed from cfg.ConnectCACertFile once in NewManager, not re-read per retry
 	heartbeatInterval  time.Duration   // parsed from cfg.HeartbeatInterval by NewManager
@@ -117,7 +121,7 @@ func clientVersion() string {
 func buildAgentOptions(cfg config.Config, authToken string, connectCAs *x509.CertPool, heartbeatInterval, heartbeatTolerance time.Duration, log *slog.Logger, eventHandler ngrok.EventHandler, rpcHandler ngrok.RPCHandler) []ngrok.AgentOption {
 	agentOpts := []ngrok.AgentOption{
 		ngrok.WithAuthtoken(authToken),
-		ngrok.WithLogger(log), // surfaces the SDK's own internal connection/protocol logs into the same sink as this app's own logs
+		ngrok.WithLogger(log),                                    // surfaces the SDK's own internal connection/protocol logs into the same sink as this app's own logs
 		ngrok.WithClientInfo("fleet-connector", clientVersion()), // lets the dashboard show which Fleet Connector build runs where, not just the SDK version
 	}
 	if eventHandler != nil {
@@ -307,6 +311,9 @@ func (m *Manager) connectAndServe(ctx context.Context) error {
 			}
 		}
 	}
+	if m.eventHandlerHook != nil {
+		m.eventHandlerHook(eventHandler)
+	}
 	agentOpts := buildAgentOptions(m.cfg, cred.AuthToken, m.connectCAs, m.heartbeatInterval, m.heartbeatTolerance, m.log, eventHandler, m.handleRPC)
 
 	a, err := m.factory(agentOpts...)
@@ -318,6 +325,14 @@ func (m *Manager) connectAndServe(ctx context.Context) error {
 		return err
 	}
 	defer a.Disconnect()
+	// Connect retries failed dials itself and emits EventAgentDisconnected
+	// for each one, synchronously, before it returns. The session Connect
+	// returned has already recovered from them, so discard them; acting on
+	// one tore down that fresh session about a second after it came up.
+	select {
+	case <-disconnected:
+	default:
+	}
 
 	m.setStatus(func(s *Status) { s.Endpoints = nil })
 	for i, ep := range m.cfg.Endpoints { // zero endpoints is valid — loop just does nothing

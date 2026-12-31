@@ -33,7 +33,7 @@ below).
 
 ## Requirements
 
-- [Go 1.26+](https://go.dev/dl/) to build
+- [Go 1.26+](https://go.dev/dl/) to build. `go.mod` pins the go1.26.10 toolchain, which Go downloads automatically if yours is older.
 - An [ngrok account](https://dashboard.ngrok.com/signup) (free tier works)
 - **Windows only:** the [WiX Toolset v5 CLI](https://wixtoolset.org/) if you
   want to build the MSI installer (not required just to run the binary
