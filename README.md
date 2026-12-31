@@ -52,12 +52,31 @@ source control.
 
 ### Get the code
 
+The canonical repository is
+[`ngrok-adhoc/fleet-connector`](https://github.com/ngrok-adhoc/fleet-connector).
+Build from a [release](https://github.com/ngrok-adhoc/fleet-connector/releases)
+tag rather than `main`:
+
 ```sh
-git clone https://github.com/ishanj12/fleet-connector.git
+git clone https://github.com/ngrok-adhoc/fleet-connector.git
 cd fleet-connector
+git checkout v0.1.2   # or the latest release tag
 ```
 
 Every command below is run from inside this directory.
+
+**Verifying the source.** Each release also publishes a source archive
+with its SHA-256 and a build provenance attestation, which proves the
+archive was built from that tag by this repository's release workflow. To
+build from the archive instead of a clone, verify it first (requires the
+[GitHub CLI](https://cli.github.com/)):
+
+```sh
+gh attestation verify fleet-connector-v0.1.2.tar.gz --repo ngrok-adhoc/fleet-connector
+```
+
+If you maintain your own fork or copy, pull in new releases by fetching
+this repository's tags and merging the one you want.
 
 ## Quick start (either OS, no packaging)
 
@@ -268,16 +287,21 @@ the repo there first (same command as [above](#get-the-code), it works
 identically in PowerShell):
 
 ```powershell
-git clone https://github.com/ishanj12/fleet-connector.git
+git clone https://github.com/ngrok-adhoc/fleet-connector.git
 cd fleet-connector
+git checkout v0.1.2   # or the latest release tag
 ```
 
 ### 1. Build the binary
 
 ```powershell
 $env:GOOS = "windows"; $env:GOARCH = "amd64"
-go build -o fleetconnect.exe ./cmd/fleetconnect
+go build -ldflags "-X fleet-connector/internal/version.Version=0.1.2" -o fleetconnect.exe ./cmd/fleetconnect
 ```
+
+Set `version.Version` to your own build's version. It's reported to the
+ngrok dashboard (so you can see which build runs where) and used to
+confirm remote self-updates took effect (see [Remote updates](#remote-updates-windows-only)).
 
 (`$env:GOOS`/`$env:GOARCH` are redundant if you're already building natively
 on Windows/amd64 — Go defaults to your current platform. They're here so
@@ -465,6 +489,22 @@ go test ./...
 
 Tests use hand-written fakes for the ngrok SDK's `Agent`/`EndpointForwarder`
 interfaces — no real network or ngrok account needed to run the suite.
+
+## Releasing
+
+1. Bump the version in `installer/product.wxs` (`Version=`) and
+   `installer/linux/nfpm.yaml` (`version:`), and merge to `main`.
+2. Tag the merge commit and push the tag:
+   ```sh
+   git tag v0.1.2 && git push origin v0.1.2
+   ```
+3. The [Release workflow](.github/workflows/release.yml) runs the tests,
+   builds the source archive with its SHA-256 and provenance attestation,
+   and creates a **draft** release with generated notes. Review the notes,
+   then publish it.
+
+For a tag created before the workflow existed, run the workflow by hand
+from the Actions tab with the tag name.
 
 ## License
 
