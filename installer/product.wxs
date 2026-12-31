@@ -70,6 +70,9 @@
          Must be a full path: the deferred custom action runs as SYSTEM
          from %WINDIR%\System32, not from the msiexec caller's directory. -->
     <Property Id="FLEETCONNECT_INSTALL_CONFIG" Secure="yes" />
+    <!-- Set to 1 on uninstall (msiexec /x ... FLEETCONNECT_KEEP_DATA=1) to
+         keep %ProgramData%\FleetConnector instead of removing it. -->
+    <Property Id="FLEETCONNECT_KEEP_DATA" Secure="yes" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="FleetConnector" />
@@ -158,6 +161,39 @@
                   Return="check"
                   BinaryRef="Wix4UtilCA_X64" />
 
+    <!-- Restricts %ProgramData%\FleetConnector to SYSTEM and
+         Administrators (see internal/acl) before config.yaml is written
+         into it. Runs on install, upgrade and repair, so it also fixes the
+         directory on machines installed by an older version. -->
+    <SetProperty Id="SecureDataDir"
+                 Value="&quot;[#FleetConnectExe]&quot; secure-data-dir"
+                 Before="SecureDataDir"
+                 Sequence="execute" />
+    <CustomAction Id="SecureDataDir"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check"
+                  BinaryRef="Wix4UtilCA_X64" />
+
+    <!-- Removes %ProgramData%\FleetConnector (config.yaml with its
+         authtoken, logs, update marker) on a full uninstall. Its condition
+         excludes the uninstall of the old version that a major upgrade
+         runs (UPGRADINGPRODUCTCODE is set there), so upgrades keep the
+         config. Scheduled before RemoveFiles so fleetconnect.exe still
+         exists to run it. Return="ignore": a leftover directory shouldn't
+         block the uninstall. -->
+    <SetProperty Id="PurgeData"
+                 Value="&quot;[#FleetConnectExe]&quot; purge-data"
+                 Before="PurgeData"
+                 Sequence="execute" />
+    <CustomAction Id="PurgeData"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore"
+                  BinaryRef="Wix4UtilCA_X64" />
+
     <SetProperty Id="StartFleetConnectService"
                  Value="&quot;sc.exe&quot; start FleetConnector"
                  Before="StartFleetConnectService"
@@ -170,7 +206,8 @@
                   BinaryRef="Wix4UtilCA_X64" />
 
     <InstallExecuteSequence>
-      <Custom Action="EnsureConfig" After="InstallServices" Condition="NOT Installed AND FLEETCONNECT_INSTALL_DESCRIPTION" />
+      <Custom Action="SecureDataDir" After="InstallServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="EnsureConfig" After="SecureDataDir" Condition="NOT Installed AND FLEETCONNECT_INSTALL_DESCRIPTION" />
       <!-- Runs on every fresh install, not just the property-driven path —
            EnsureConfig's own condition already limits its real work to when
            FLEETCONNECT_INSTALL_DESCRIPTION was actually supplied, but the
@@ -184,6 +221,7 @@
            config.yaml. -->
       <Custom Action="ImportConfig" After="EnsureConfig" Condition="NOT Installed AND FLEETCONNECT_INSTALL_CONFIG" />
       <Custom Action="StartFleetConnectService" After="ImportConfig" Condition="NOT Installed" />
+      <Custom Action="PurgeData" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND NOT FLEETCONNECT_KEEP_DATA" />
     </InstallExecuteSequence>
 
   </Package>

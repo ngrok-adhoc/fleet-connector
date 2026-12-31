@@ -36,3 +36,4 @@ contents:
 scripts:
   postinstall: installer/linux/scripts/postinstall.sh
   preremove: installer/linux/scripts/preremove.sh
+  postremove: installer/linux/scripts/postremove.sh

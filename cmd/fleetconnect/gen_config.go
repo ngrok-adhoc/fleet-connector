@@ -34,6 +34,7 @@ func runGenConfig(args []string) error {
 	heartbeatInterval := fs.String("heartbeat-interval", "", "connection heartbeat interval, e.g. 30s (blank uses the SDK's default)")
 	heartbeatTolerance := fs.String("heartbeat-tolerance", "", "how long a missed heartbeat is tolerated before the connection is considered disconnected, e.g. 1m")
 	updateSourceURL := fs.String("update-source-url", "", "where the RPC-triggered self-update flow downloads a new installer from (Windows only); blank disables the feature. Requires --update-signer-thumbprint")
+	disableRemoteManagement := fs.Bool("disable-remote-management", false, "refuse stop, restart and update commands sent from ngrok's dashboard/API (sets remote_management: false)")
 	updateSignerThumbprint := fs.String("update-signer-thumbprint", "", `the SHA-1 or SHA-256 thumbprint of the certificate that must have signed whatever --update-source-url serves, as reported by PowerShell's (Get-AuthenticodeSignature path).SignerCertificate.Thumbprint. Required whenever --update-source-url is set — this, not who can reach the URL, is the actual safety gate`)
 
 	// Single-endpoint convenience flags — the common case.
@@ -70,19 +71,20 @@ func runGenConfig(args []string) error {
 	}
 
 	return writeConfig(genConfigOptions{
-		path:                   *path,
-		description:            *description,
-		metadata:               *metadata,
-		logLevel:               *logLevel,
-		endpoints:              endpoints,
-		authtoken:              authtoken,
-		connectURL:             *connectURL,
-		connectCACertFile:      *connectCACertFile,
-		proxyURL:               *proxyURL,
-		heartbeatInterval:      *heartbeatInterval,
-		heartbeatTolerance:     *heartbeatTolerance,
-		updateSourceURL:        *updateSourceURL,
-		updateSignerThumbprint: *updateSignerThumbprint,
+		path:                    *path,
+		description:             *description,
+		metadata:                *metadata,
+		logLevel:                *logLevel,
+		endpoints:               endpoints,
+		authtoken:               authtoken,
+		connectURL:              *connectURL,
+		connectCACertFile:       *connectCACertFile,
+		proxyURL:                *proxyURL,
+		heartbeatInterval:       *heartbeatInterval,
+		heartbeatTolerance:      *heartbeatTolerance,
+		updateSourceURL:         *updateSourceURL,
+		updateSignerThumbprint:  *updateSignerThumbprint,
+		disableRemoteManagement: *disableRemoteManagement,
 	})
 }
 
@@ -235,6 +237,7 @@ type genConfigOptions struct {
 	proxyURL                                string
 	heartbeatInterval, heartbeatTolerance   string
 	updateSourceURL, updateSignerThumbprint string
+	disableRemoteManagement                 bool
 }
 
 func writeConfig(opts genConfigOptions) error {
@@ -259,6 +262,10 @@ func writeConfig(opts genConfigOptions) error {
 		HeartbeatTolerance:     opts.heartbeatTolerance,
 		UpdateSourceURL:        opts.updateSourceURL,
 		UpdateSignerThumbprint: opts.updateSignerThumbprint,
+	}
+	if opts.disableRemoteManagement {
+		disabled := false
+		cfg.RemoteManagement = &disabled
 	}
 	if err := config.Validate(cfg); err != nil {
 		return fmt.Errorf("generated config failed validation: %w", err)

@@ -243,6 +243,34 @@ func TestManagerRPCStopRequested(t *testing.T) {
 	}
 }
 
+func TestManagerRPCRefusedWhenRemoteManagementDisabled(t *testing.T) {
+	ff := &fakeFactory{agents: []*fakeAgent{{}}}
+	cfg := testConfig(t, config.Endpoint{Upstream: config.Upstream{URL: "localhost:8080"}})
+	disabled := false
+	cfg.RemoteManagement = &disabled
+	m, err := NewManager(cfg, credentials.StaticProvider{}, ff.factory, nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+
+	for _, method := range []string{rpc.StopAgentMethod, rpc.RestartAgentMethod, rpc.UpdateAgentMethod} {
+		if _, err := m.handleRPC(context.Background(), nil, fakeRPCRequest{method: method}); !errors.Is(err, errRemoteManagementDisabled) {
+			t.Errorf("%s: got err %v, want errRemoteManagementDisabled", method, err)
+		}
+	}
+
+	select {
+	case <-m.StopRequested():
+		t.Fatal("a refused StopAgentMethod must not close StopRequested")
+	default:
+	}
+	select {
+	case <-m.restart:
+		t.Fatal("a refused RestartAgentMethod must not trigger a restart")
+	default:
+	}
+}
+
 func TestManagerRPCRestartTriggersReconnect(t *testing.T) {
 	ff := &fakeFactory{agents: []*fakeAgent{{}, {}}}
 	cfg := testConfig(t, config.Endpoint{Upstream: config.Upstream{URL: "localhost:8080"}})

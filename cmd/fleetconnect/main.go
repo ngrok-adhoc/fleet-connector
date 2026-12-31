@@ -58,6 +58,24 @@ func main() {
 		return
 	}
 
+	// secure-data-dir and purge-data are internal too, run by the MSI on
+	// install and on a full uninstall (see data_dir.go).
+	if len(os.Args) > 1 && os.Args[1] == "secure-data-dir" {
+		if err := runSecureDataDir(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "fleetconnect secure-data-dir:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if len(os.Args) > 1 && os.Args[1] == "purge-data" {
+		if err := runPurgeData(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "fleetconnect purge-data:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	if handled, err := runAsWindowsServiceIfApplicable(); handled {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fleetconnect:", err)

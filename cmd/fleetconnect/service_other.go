@@ -26,3 +26,8 @@ func defaultConfigPath() string {
 	}
 	return "config.yaml"
 }
+
+// dataDirs is empty: outside Windows and Linux the binary only runs in the
+// foreground from the current directory, with no installed data directory
+// for secure-data-dir or purge-data to act on.
+func dataDirs() []string { return nil }
