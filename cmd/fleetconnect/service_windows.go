@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/eventlog"
 
+	"fleet-connector/internal/acl"
 	"fleet-connector/internal/agent"
 	"fleet-connector/internal/config/local"
 	"fleet-connector/internal/credentials"
@@ -54,7 +55,15 @@ func (h *windowsServiceHandler) Execute(_ []string, r <-chan svc.ChangeRequest, 
 		return false, 1
 	}
 	defer platformHandler.Close()
+	// Restrict the data directory before anything writes into it (the log
+	// file below, the wizard's config.yaml). The installer already does
+	// this; repeating it here covers installs from before it did, and a
+	// directory loosened by hand since.
+	aclErr := acl.RestrictDir(dataDirs()[0])
 	log, level := logging.New(defaultLogPath(), platformHandler)
+	if aclErr != nil {
+		log.Warn("restrict data directory", "error", aclErr)
+	}
 	update.ReportPreviousAttempt(update.DefaultMarkerPath(), version.Version, log)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -198,4 +207,11 @@ func defaultConfigPath() string {
 		return p
 	}
 	return `C:\ProgramData\FleetConnector\config.yaml`
+}
+
+// dataDirs is the fixed data directory: config.yaml, logs\ and the update
+// marker. Deliberately not derived from the FLEETCONNECT_* path overrides,
+// since secure-data-dir and purge-data act on it (see data_dir.go).
+func dataDirs() []string {
+	return []string{`C:\ProgramData\FleetConnector`}
 }

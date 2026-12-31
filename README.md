@@ -179,8 +179,10 @@ wizard instead, which exposes the full schema.
 | `--proxy-url` | Outbound HTTP/SOCKS proxy to route the agent's own connection through — relevant for corporate networks that force traffic through one |
 | `--heartbeat-interval` | Connection heartbeat cadence, e.g. `30s` |
 | `--heartbeat-tolerance` | How long a missed heartbeat is tolerated before the connection is considered disconnected, e.g. `1m` — useful for flaky/high-latency links |
+| `--disable-remote-management` | Refuse stop, restart and update commands from ngrok's dashboard/API (see [hardening](#remote-management-and-hardening)) |
 
-These same five settings are also available in the setup wizard, under
+The five connection settings (`--connect-url` through
+`--heartbeat-tolerance`) are also available in the setup wizard, under
 "Advanced connection settings."
 
 Omitting `--authtoken` entirely mints a brand-new, uniquely revocable
@@ -193,6 +195,28 @@ work:
 export FLEETCONNECT_NGROK_API_KEY="<your ngrok API key>"
 ./fleetconnect gen-config --description "store-042" --upstream localhost:8080
 ```
+
+## Remote management and hardening
+
+The service runs as LocalSystem on Windows (root on Linux), and by default
+it acts on the stop, restart and update commands ngrok's dashboard and API
+can send it. Things to consider for a production fleet:
+
+- **Turn off remote commands** if only someone on the machine should be
+  able to stop or change the service: set `remote_management: false` in
+  `config.yaml`, or pass `--disable-remote-management` to `gen-config`.
+  The agent then refuses all three commands and returns an error to the
+  caller.
+- **Remote updates are off unless configured.** They need both
+  `update_source_url` and `update_signer_thumbprint`, and only install an
+  MSI signed by that exact certificate (see [Remote updates](#remote-updates-windows-only)).
+- **Limit who can send commands.** Anyone with dashboard or API access to
+  the ngrok account that owns the agent can stop, restart or update it.
+  Restrict that access with your ngrok account's roles and keep API keys
+  scoped.
+- **Scope each machine's credential.** Give each install its own authtoken,
+  with an ACL that only lets it bind its own endpoint names, so a
+  credential read off one machine can't start another site's endpoints.
 
 ## Remote updates (Windows only)
 
@@ -382,10 +406,27 @@ and confirm one with this install's `--description` is online.
 msiexec /x FleetConnector.msi
 ```
 
-`config.yaml` is deliberately left behind at
-`%ProgramData%\FleetConnector\config.yaml` (it holds a live credential) —
-revoke the credential via ngrok's Credentials API as part of
-decommissioning, then delete the file yourself if you want it gone.
+A full uninstall removes `%ProgramData%\FleetConnector`: `config.yaml`
+(with its authtoken), the logs and the update marker. Upgrades keep it. To
+keep the data on uninstall, for example to reinstall with the same
+config, pass `FLEETCONNECT_KEEP_DATA=1`:
+
+```powershell
+msiexec /x FleetConnector.msi FLEETCONNECT_KEEP_DATA=1
+```
+
+Uninstalling doesn't revoke the credential. When decommissioning a
+machine, revoke its authtoken in the ngrok dashboard or via the
+Credentials API too.
+
+### Data directory permissions
+
+`%ProgramData%\FleetConnector` would otherwise inherit `%ProgramData%`'s
+permissions, which let any local user read `config.yaml` and create files
+in the directory. The installer replaces them with a protected ACL: owner
+Administrators, full control for SYSTEM and Administrators only,
+inherited by everything inside. The service reapplies it at every start,
+which also fixes directories created by older versions.
 
 ## Installing on Linux
 
@@ -463,13 +504,23 @@ sudo dpkg -r fleetconnect          # .deb path
 sudo ./uninstall.sh                # tarball path
 ```
 
-Both leave `/etc/fleetconnect/config.yaml` in place — same reasoning as
-Windows above.
+Both keep `/etc/fleetconnect/config.yaml` and `/var/log/fleetconnect`. To
+remove them too, purge instead:
+
+```sh
+sudo dpkg --purge fleetconnect     # .deb path (or: apt purge fleetconnect)
+# or
+sudo ./uninstall.sh --purge        # tarball path
+```
+
+RPM has no purge: after `rpm -e`, delete `/etc/fleetconnect` yourself.
+Either way, revoke the credential in ngrok when decommissioning.
 
 ## Repository layout
 
 ```
 cmd/fleetconnect/      entrypoint, gen-config, edit-config, Windows/Linux service wrappers
+internal/acl/          Restricts the data directory to SYSTEM/Administrators (Windows) or its owner (Linux)
 internal/agent/        App lifecycle (Start/Stop/Status)
 internal/config/       Config schema, validation, the local file-based Source
 internal/credentials/  Pluggable credential provider (StaticProvider by default)

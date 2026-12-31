@@ -2,11 +2,17 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 	"runtime"
 
 	"golang.ngrok.com/ngrok/v2"
 	"golang.ngrok.com/ngrok/v2/rpc"
 )
+
+// errRemoteManagementDisabled is returned to the caller (the dashboard or
+// API) when cfg.RemoteManagement is false, so the refusal is visible there
+// rather than looking like a command that silently did nothing.
+var errRemoteManagementDisabled = errors.New("remote management is disabled in this agent's config")
 
 // handleRPC is the free fleet-management leverage behind goal 2 in §1:
 // ngrok-dashboard-initiated stop/restart/update. RestartAgentMethod
@@ -28,6 +34,10 @@ import (
 // RPCHandler, not just to the stock ngrok agent binary — the RPC itself
 // arrives regardless of platform, only the handling here is Windows-only.
 func (m *Manager) handleRPC(_ context.Context, _ ngrok.AgentSession, req rpc.Request) ([]byte, error) {
+	if !m.cfg.RemoteManagementEnabled() {
+		m.log.Warn("remote command refused: remote_management is disabled in config", "method", req.Method())
+		return nil, errRemoteManagementDisabled
+	}
 	switch req.Method() {
 	case rpc.StopAgentMethod:
 		m.log.Info("stop requested via ngrok dashboard")

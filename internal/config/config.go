@@ -77,6 +77,13 @@ type Config struct {
 	HeartbeatTolerance string        `yaml:"heartbeat_tolerance,omitempty"`
 	LogLevel           string        `yaml:"log_level,omitempty"` // "debug", "info" (default), "warn", or "error" — governs both this app's own logs and whatever the SDK emits via ngrok.WithLogger
 
+	// RemoteManagement, when explicitly false, makes the agent refuse the
+	// stop, restart and update commands ngrok's dashboard/API can send it,
+	// for deployments where only someone on the machine may stop or change
+	// the service. Unset (the default) means enabled, matching the stock
+	// ngrok agent's remote_management option.
+	RemoteManagement *bool `yaml:"remote_management,omitempty"`
+
 	// UpdateSourceURL, if set, is where the RPC-triggered self-update flow
 	// (see internal/update) downloads a new installer from when ngrok's
 	// dashboard/API sends this agent an UpdateAgentMethod command. Empty
@@ -104,4 +111,10 @@ type Config struct {
 	// actually makes UpdateSourceURL safe to point at a plain,
 	// unauthenticated URL (see that field's own doc comment).
 	UpdateSignerThumbprint string `yaml:"update_signer_thumbprint,omitempty"`
+}
+
+// RemoteManagementEnabled reports whether the agent acts on stop, restart
+// and update commands from ngrok's dashboard/API (see RemoteManagement).
+func (c Config) RemoteManagementEnabled() bool {
+	return c.RemoteManagement == nil || *c.RemoteManagement
 }

@@ -117,7 +117,7 @@ func clientVersion() string {
 func buildAgentOptions(cfg config.Config, authToken string, connectCAs *x509.CertPool, heartbeatInterval, heartbeatTolerance time.Duration, log *slog.Logger, eventHandler ngrok.EventHandler, rpcHandler ngrok.RPCHandler) []ngrok.AgentOption {
 	agentOpts := []ngrok.AgentOption{
 		ngrok.WithAuthtoken(authToken),
-		ngrok.WithLogger(log), // surfaces the SDK's own internal connection/protocol logs into the same sink as this app's own logs
+		ngrok.WithLogger(log),                                    // surfaces the SDK's own internal connection/protocol logs into the same sink as this app's own logs
 		ngrok.WithClientInfo("fleet-connector", clientVersion()), // lets the dashboard show which Fleet Connector build runs where, not just the SDK version
 	}
 	if eventHandler != nil {

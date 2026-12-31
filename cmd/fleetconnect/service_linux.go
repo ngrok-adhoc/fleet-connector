@@ -44,3 +44,10 @@ func defaultConfigPath() string {
 	}
 	return "/etc/fleetconnect/config.yaml"
 }
+
+// dataDirs is the fixed config and log directories. Deliberately not
+// derived from the FLEETCONNECT_* path overrides, since secure-data-dir and
+// purge-data act on them (see data_dir.go).
+func dataDirs() []string {
+	return []string{"/etc/fleetconnect", "/var/log/fleetconnect"}
+}
