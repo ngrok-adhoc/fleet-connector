@@ -55,6 +55,7 @@ func TestEditConfigCommitsValidEdit(t *testing.T) {
 		t.Fatalf("seed config: %v", err)
 	}
 
+	t.Setenv("VISUAL", "") // resolveEditor checks $VISUAL first; clear it so a developer's own setting can't bypass the fake
 	t.Setenv("EDITOR", fakeEditor(t, writeFixture(t, validConfigYAML)))
 
 	if err := runEditConfig([]string{path}); err != nil {
@@ -92,6 +93,7 @@ func TestEditConfigNoOpWhenUnchanged(t *testing.T) {
 	if err := os.WriteFile(scriptPath, []byte("#!/bin/sh\ntrue\n"), 0o755); err != nil {
 		t.Fatalf("write noop editor: %v", err)
 	}
+	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", scriptPath)
 
 	if err := runEditConfig([]string{path}); err != nil {
@@ -121,6 +123,7 @@ func TestEditConfigRejectsInvalidYAMLAndLeavesFileUnchanged(t *testing.T) {
 
 	// Fixture is malformed YAML (bad indentation) — first attempt.
 	badFixture := writeFixture(t, "schema_version: 1\n  description: [unterminated\n")
+	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", fakeEditor(t, badFixture))
 
 	// Answering "n" to the retry prompt aborts instead of looping forever.
@@ -162,6 +165,7 @@ func TestEditConfigAbortsOnClosedStdinInsteadOfLoopingForever(t *testing.T) {
 	}
 
 	badFixture := writeFixture(t, "schema_version: 1\n  description: [unterminated\n")
+	t.Setenv("VISUAL", "")
 	t.Setenv("EDITOR", fakeEditor(t, badFixture))
 
 	// stdin closed immediately (EOF, no bytes at all) — simulates a

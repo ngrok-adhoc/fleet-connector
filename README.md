@@ -84,7 +84,7 @@ To skip the wizard entirely and generate a config non-interactively:
 ./fleetconnect gen-config \
   --description "my-first-install" \
   --upstream localhost:8080 \
-  --authtoken "<your authtoken>"
+  --authtoken env:NGROK_AUTHTOKEN
 ./fleetconnect
 ```
 
@@ -110,6 +110,10 @@ connection.
 label for this install (shown in the ngrok dashboard) and, if minting a fresh
 credential (see below), the label attached to that credential too.
 
+The examples pass the authtoken as `env:NGROK_AUTHTOKEN` (or `file:PATH`)
+rather than the literal value. A token typed directly on the command line
+lands in shell history, process listings, and EDR/process-creation logs.
+
 **One endpoint** — use the shorthand flags:
 
 ```sh
@@ -117,7 +121,7 @@ credential (see below), the label attached to that credential too.
   --description "store-042" \
   --upstream localhost:8080 \
   --url https://store-042.example.com \
-  --authtoken "<your authtoken>"
+  --authtoken env:NGROK_AUTHTOKEN
 ```
 
 `--upstream` is required whenever you use the shorthand; `--url` is optional
@@ -131,7 +135,7 @@ as a comma-separated `key=value` list. This is mutually exclusive with the
 ```sh
 ./fleetconnect gen-config \
   --description "store-042" \
-  --authtoken "<your authtoken>" \
+  --authtoken env:NGROK_AUTHTOKEN \
   --endpoint "name=pos-1,upstream.url=localhost:8080,url=https://pos-1.example.com" \
   --endpoint "name=pos-2,upstream.url=localhost:8081"
 ```
@@ -182,7 +186,7 @@ release. Disabled by default; enable it with two required flags:
 ./fleetconnect gen-config \
   --description "store-042" \
   --upstream localhost:8080 \
-  --authtoken "<your authtoken>" \
+  --authtoken env:NGROK_AUTHTOKEN \
   --update-source-url "https://updates.example.com/latest/fleetconnect.msi" \
   --update-signer-thumbprint "AABBCCDDEEFF00112233445566778899AABBCCDD"
 ```
@@ -282,6 +286,16 @@ box and copy the resulting `fleetconnect.exe` over for step 2.)
 
 ### 2. Build the MSI
 
+**Before you ship it, rebrand the installer.** `installer/product.wxs` ships
+with placeholder identity values: `Manufacturer="Your Company"`, the
+package name, a fixed `UpgradeCode`, and the `FleetConnector` service name,
+display name, and install folder. Replace all of them with your own, and
+generate your own `UpgradeCode` GUID (for example with `New-Guid`).
+`MajorUpgrade` uses the `UpgradeCode` to find the install it replaces, so
+two products built from this repo with the same `UpgradeCode` would
+uninstall each other. Once you've chosen your `UpgradeCode`, keep it fixed
+for every future release.
+
 ```powershell
 dotnet tool install --global wix --version "5.*"
 wix extension add WixToolset.Util.wixext/5.0.2
@@ -325,10 +339,18 @@ msiexec /i FleetConnector.msi /quiet FLEETCONNECT_INSTALL_CONFIG="C:\path\to\sto
 
 ### 4. Verify
 
+A successful install doesn't by itself mean the agent is online: the
+installer starts the service but doesn't fail the install if the service
+can't start or connect. Check the service and its log:
+
 ```powershell
 Get-Service FleetConnector
 Get-EventLog -LogName Application -Source FleetConnector -Newest 10
 ```
+
+For scripted rollouts, check from your side too: list agent sessions with
+ngrok's [Tunnel Sessions API](https://ngrok.com/docs/api-reference/tunnelsessions/list)
+and confirm one with this install's `--description` is online.
 
 ### Uninstalling
 
@@ -377,7 +399,7 @@ time (it's validated, installed at `/etc/fleetconnect/config.yaml`, and an
 invalid file fails the install):
 
 ```sh
-./fleetconnect gen-config --description "store-042" --upstream localhost:8080 --authtoken "<your authtoken>" --path store-042.yaml
+./fleetconnect gen-config --description "store-042" --upstream localhost:8080 --authtoken env:NGROK_AUTHTOKEN --path store-042.yaml
 sudo FLEETCONNECT_INSTALL_CONFIG="$PWD/store-042.yaml" dpkg -i dist/fleetconnect_*.deb
 ```
 
