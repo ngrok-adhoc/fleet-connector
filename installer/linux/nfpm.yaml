@@ -11,7 +11,7 @@
 name: fleetconnect
 arch: amd64
 platform: linux
-version: "0.1.0" # CI substitutes the real version at build time
+version: "0.1.2" # keep in step with installer/product.wxs and the release tag
 maintainer: "Your Company <support@example.com>"
 description: |
   Fleet Connector — packages the ngrok agent as a platform-native,
